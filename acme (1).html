@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>A.C.M.E.</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    background: #080c10;
+    color: #c8d6e0;
+    font-family: 'Courier New', monospace;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,157,0.015) 2px, rgba(0,255,157,0.015) 4px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app { position: relative; z-index: 1; }
+
+  .sync-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+    background: #0a0f14; border-bottom: 1px solid #00ff9d22;
+    padding: 4px 16px; display: flex; align-items: center; gap: 8px;
+    font-size: 9px; letter-spacing: 2px; color: #4a7a6a;
+  }
+  .sync-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #4a7a6a; flex-shrink: 0;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .sync-dot.connected { background: #00ff9d; box-shadow: 0 0 6px #00ff9d; }
+  .sync-dot.syncing   { background: #ffaa00; box-shadow: 0 0 6px #ffaa00; }
+  .sync-dot.error     { background: #ff3c5f; box-shadow: 0 0 6px #ff3c5f; }
+  body { padding-top: 28px; }
+
+  /* ── SETUP SCREEN ── */
+  .setup-screen {
+    max-width: 500px; margin: 60px auto; padding: 0 20px;
+  }
+  .setup-box {
+    border: 1px solid #00ff9d33; padding: 32px;
+    background: rgba(0,255,157,0.03);
+  }
+  .setup-title { font-size: 13px; letter-spacing: 4px; color: #00ff9d; margin-bottom: 8px; text-align: center; }
+  .setup-sub { font-size: 10px; letter-spacing: 2px; color: #4a7a6a; text-align: center; margin-bottom: 28px; line-height: 1.8; }
+  .setup-step { font-size: 10px; color: #8aacb8; margin-bottom: 16px; line-height: 1.8; }
+  .setup-step a { color: #00ff9d; }
+  .setup-step code { background: rgba(0,255,157,0.1); padding: 1px 6px; font-family: 'Courier New', monospace; font-size: 11px; }
+
+  .header {
+    border-bottom: 1px solid #00ff9d33;
+    padding: 16px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0,255,157,0.03);
+  }
+  .logo { font-size: 22px; font-weight: bold; letter-spacing: 8px; color: #00ff9d; text-shadow: 0 0 20px #00ff9d88; }
+  .subtitle { font-size: 10px; letter-spacing: 4px; color: #4a7a6a; margin-top: 2px; }
+  .user-badge { font-size: 11px; color: #00ff9d; border: 1px solid #00ff9d44; padding: 4px 10px; letter-spacing: 2px; }
+  .logout-btn {
+    margin-left: 10px; background: none; border: 1px solid #ff3c5f44;
+    color: #ff3c5f; padding: 4px 10px; cursor: pointer; font-size: 10px;
+    letter-spacing: 2px; font-family: 'Courier New', monospace;
+  }
+
+  .login-center { max-width: 420px; margin: 80px auto; padding: 0 20px; }
+  .login-box {
+    border: 1px solid #00ff9d33; padding: 36px;
+    background: rgba(0,255,157,0.03); margin-bottom: 20px;
+  }
+  .login-box.boss-box { border-color: #ff3c5f33; background: rgba(255,60,95,0.03); }
+  .login-title { text-align: center; font-size: 13px; letter-spacing: 4px; color: #00ff9d; margin-bottom: 28px; }
+  .login-title.red { color: #ff3c5f; }
+  .access-icon { text-align: center; font-size: 28px; color: #00ff9d; text-shadow: 0 0 30px #00ff9d66; letter-spacing: 6px; margin-bottom: 8px; }
+  .access-icon.red { color: #ff3c5f; text-shadow: 0 0 30px #ff3c5f66; }
+  .access-label { font-size: 11px; letter-spacing: 4px; color: #4a7a6a; text-align: center; margin-bottom: 32px; }
+
+  .tabs { display: flex; border-bottom: 1px solid #00ff9d22; background: rgba(0,0,0,0.3); }
+  .tab-btn {
+    padding: 12px 24px; cursor: pointer; font-size: 10px; letter-spacing: 3px;
+    color: #4a7a6a; border: none; border-bottom: 2px solid transparent;
+    background: none; font-family: 'Courier New', monospace; transition: all 0.15s;
+  }
+  .tab-btn.active { color: #00ff9d; border-bottom-color: #00ff9d; }
+
+  .content-area { padding: 24px; max-width: 900px; margin: 0 auto; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .section {
+    border: 1px solid #00ff9d22; padding: 16px; margin-bottom: 16px;
+    background: rgba(0,20,15,0.5);
+  }
+  .section.red { border-color: #ff3c5f33; }
+  .section.orange { border-color: #ffaa0033; }
+  .section-title { font-size: 10px; letter-spacing: 4px; color: #4a7a6a; margin-bottom: 12px; border-bottom: 1px solid #00ff9d22; padding-bottom: 8px; }
+  .section-title.red { color: rgba(255,60,95,0.6); border-color: #ff3c5f22; }
+  .section-title.orange { color: rgba(255,170,0,0.6); border-color: #ffaa0022; }
+  .field-label { font-size: 10px; letter-spacing: 2px; color: #4a7a6a; margin-bottom: 4px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  input, select, textarea {
+    background: rgba(0,255,157,0.05); border: 1px solid #00ff9d33;
+    color: #c8d6e0; padding: 8px 12px; font-family: 'Courier New', monospace;
+    font-size: 12px; width: 100%; margin-bottom: 8px;
+  }
+  textarea { resize: vertical; min-height: 70px; }
+
+  .btn {
+    background: none; border: 1px solid #00ff9d; color: #00ff9d;
+    padding: 8px 20px; cursor: pointer; font-family: 'Courier New', monospace;
+    font-size: 11px; letter-spacing: 2px; transition: all 0.15s;
+  }
+  .btn.red { border-color: #ff3c5f; color: #ff3c5f; }
+  .btn.orange { border-color: #ffaa00; color: #ffaa00; }
+  .btn.grey { border-color: #4a7a6a; color: #4a7a6a; }
+  .btn.full { width: 100%; padding: 10px; }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+
+  .error-msg { color: #ff3c5f; font-size: 11px; margin-top: 6px; }
+
+  .agent-card {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 12px 16px; border: 1px solid #ff3c5f22; margin-bottom: 8px;
+    background: rgba(255,60,95,0.03);
+  }
+  .agent-card.on { border-color: #00ff9d33; background: rgba(0,255,157,0.04); }
+  .agent-info { flex: 1; }
+  .agent-name-row { display: flex; align-items: center; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+    margin-right: 10px; background: #ff3c5f; box-shadow: 0 0 6px #ff3c5f;
+  }
+  .status-dot.on { background: #00ff9d; box-shadow: 0 0 6px #00ff9d; }
+  .agent-name { font-size: 13px; letter-spacing: 2px; }
+  .agent-status { margin-left: 12px; font-size: 9px; color: #4a7a6a; letter-spacing: 2px; }
+
+  .penalty-item {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 10px; color: #ffaa00; letter-spacing: 1px; margin-top: 4px;
+  }
+  .penalty-item span { flex: 1; }
+  .btn-remove-penalty {
+    background: none; border: none; color: #ff3c5f; cursor: pointer;
+    font-size: 11px; padding: 0 2px; line-height: 1; opacity: 0.7;
+    font-family: 'Courier New', monospace;
+  }
+  .btn-remove-penalty:hover { opacity: 1; }
+
+  .agent-actions { display: flex; gap: 8px; align-items: center; }
+
+  .weapon-card {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; border: 1px solid #00ff9d22; margin-bottom: 8px;
+    background: rgba(0,20,15,0.5);
+  }
+  .weapon-name { font-size: 13px; letter-spacing: 2px; }
+  .weapon-type { font-size: 9px; color: #4a7a6a; letter-spacing: 2px; margin-top: 2px; }
+  .weapon-claimed { font-size: 9px; color: #00ff9d; letter-spacing: 2px; margin-top: 2px; }
+  .weapon-free { font-size: 9px; letter-spacing: 2px; color: #00ff9d; border: 1px solid #00ff9d44; padding: 4px 8px; }
+  .weapon-actions { display: flex; gap: 8px; align-items: center; }
+
+  .mission-card {
+    border: 1px solid #4a7a6a44; padding: 16px; margin-bottom: 12px;
+    background: rgba(0,20,15,0.5);
+  }
+  .mission-card.voltooid { border-color: #00ff9d44; }
+  .mission-card.mislukt { border-color: #ff3c5f44; }
+  .mission-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+  .mission-title { font-size: 14px; letter-spacing: 2px; color: #c8d6e0; }
+  .mission-meta { font-size: 9px; color: #4a7a6a; margin-top: 2px; }
+  .mission-header-right { display: flex; gap: 8px; align-items: center; }
+  .mission-status-badge {
+    font-size: 9px; letter-spacing: 3px; padding: 2px 8px;
+    border: 1px solid #4a7a6a; color: #4a7a6a;
+  }
+  .mission-status-badge.voltooid { border-color: #00ff9d; color: #00ff9d; }
+  .mission-status-badge.mislukt { border-color: #ff3c5f; color: #ff3c5f; }
+  .mission-desc { font-size: 12px; color: #8aacb8; margin-bottom: 12px; line-height: 1.6; }
+  .responses-label { font-size: 9px; letter-spacing: 3px; color: #4a7a6a; margin-bottom: 6px; }
+  .response-box {
+    background: rgba(0,0,0,0.3); border: 1px solid #00ff9d11;
+    padding: 8px 12px; font-size: 11px; margin-top: 4px;
+  }
+  .response-agent { color: #00ff9d; font-size: 10px; }
+  .response-date { color: #4a7a6a; font-size: 10px; }
+  .response-text { margin-top: 4px; }
+  .respond-row { display: flex; gap: 8px; margin-top: 8px; }
+  .respond-row input { margin-bottom: 0; flex: 1; }
+  .mission-action-row { display: flex; gap: 8px; margin-top: 10px; }
+
+  .stat-label { font-size: 11px; letter-spacing: 3px; color: #4a7a6a; margin-bottom: 20px; }
+  .flex-row { display: flex; gap: 8px; }
+  .flex-row input { margin-bottom: 0; flex: 1; }
+
+  .loading-screen {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 60vh; gap: 16px;
+  }
+  .loading-spinner {
+    width: 32px; height: 32px; border: 2px solid #00ff9d22;
+    border-top-color: #00ff9d; border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- Sync status balk bovenaan -->
+<div class="sync-bar">
+  <div class="sync-dot" id="sync-dot"></div>
+  <span id="sync-label">VERBINDEN...</span>
+</div>
+
+<div id="app"></div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, set, onValue, push, update, remove, get }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+// ══════════════════════════════════════════════════
+//  ▶ STAP 1: Vul hier jouw Firebase config in
+//  Maak een gratis project op https://console.firebase.google.com
+//  → Project settings → "Add app" (web) → kopieer de config
+// ══════════════════════════════════════════════════
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyC8L1NzoXug2zL5pdVvDa3eWvjaHfrFw_0",
+  authDomain:        "acme-agent-hub.firebaseapp.com",
+  databaseURL:       "https://acme-agent-hub-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:         "acme-agent-hub",
+  storageBucket:     "acme-agent-hub.firebasestorage.app",
+  messagingSenderId: "799665414269",
+  appId:             "1:799665414269:web:e25a515b7d20f06f5f9114"
+};
+
+const ACCESS_PASSWORD       = "A.C.M.E.2024";
+const BOSS_PERSONAL_PASSWORD = "melsvanesveldagent1";
+
+// ── Initiële data (alleen gebruikt als Firebase nog leeg is) ──
+const DEFAULT_STATE = {
+  agents: {
+    "a1":  { id: "a1",  name: "Baas",     status: "off", penalties: {} },
+    "a2":  { id: "a2",  name: "Agent 2",  status: "off", penalties: {} },
+    "a3":  { id: "a3",  name: "Agent 3",  status: "off", penalties: {} },
+    "a4":  { id: "a4",  name: "Agent 4",  status: "off", penalties: {} },
+    "a5":  { id: "a5",  name: "Agent 5",  status: "off", penalties: {} },
+    "a6":  { id: "a6",  name: "Agent 6",  status: "off", penalties: {} },
+    "a7":  { id: "a7",  name: "Agent 7",  status: "off", penalties: {} },
+    "a8":  { id: "a8",  name: "Agent 8",  status: "off", penalties: {} },
+    "a9":  { id: "a9",  name: "Agent 9",  status: "off", penalties: {} },
+    "a10": { id: "a10", name: "Agent 10", status: "off", penalties: {} },
+  },
+  weapons: {
+    "w1": { id: "w1", name: "Desert Eagle", type: "Pistol", claimedBy: null },
+    "w2": { id: "w2", name: "MP5",          type: "SMG",    claimedBy: null },
+    "w3": { id: "w3", name: "Sniper XR7",   type: "Rifle",  claimedBy: null },
+  },
+  missions: {
+    "m1": {
+      id: "m1",
+      title: "Operatie Zwarte Raven",
+      description: "Infiltreer het vijandelijke hoofdkwartier en steel de plannen.",
+      status: "open",
+      responses: {},
+      postedBy: "De Baas",
+      date: "2026-04-09",
+    }
+  }
+};
+
+// ── Lokale UI-state (niet gesynchroniseerd) ──
+const ui = {
+  accessGranted: false,
+  pendingBossLogin: false,
+  isBoss: false,
+  currentAgentId: null,
+  activeTab: "agents",
+  dbReady: false,
+  configMissing: false,
+};
+
+// ── Live data uit Firebase ──
+let liveData = { agents: {}, weapons: {}, missions: {} };
+
+// ── Firebase init ──
+let db = null;
+let unsubscribe = null;
+
+function setSyncStatus(status, label) {
+  const dot = document.getElementById("sync-dot");
+  const lbl = document.getElementById("sync-label");
+  if (!dot || !lbl) return;
+  dot.className = "sync-dot " + status;
+  lbl.textContent = label;
+}
+
+function today() { return new Date().toISOString().split("T")[0]; }
+function agentById(id) { return liveData.agents[id] || null; }
+function agentByName(name) { return Object.values(liveData.agents).find(a => a.name === name) || null; }
+function agentsArray() { return Object.values(liveData.agents || {}); }
+function weaponsArray() { return Object.values(liveData.weapons || {}); }
+function missionsArray() { return Object.values(liveData.missions || {}); }
+function penaltiesArray(agent) { return Object.entries(agent.penalties || {}).map(([k,v]) => ({ key: k, ...v })); }
+function responsesArray(mission) { return Object.entries(mission.responses || {}).map(([k,v]) => ({ key: k, ...v })); }
+
+async function initFirebase() {
+  // Controleer of config is ingevuld
+  if (FIREBASE_CONFIG.apiKey === "JOUW_API_KEY") {
+    ui.configMissing = true;
+    render();
+    return;
+  }
+
+  try {
+    const app = initializeApp(FIREBASE_CONFIG);
+    db = getDatabase(app);
+
+    setSyncStatus("syncing", "VERBINDEN...");
+
+    // Check of data al bestaat, zo niet → schrijf defaults
+    const snap = await get(ref(db, "/"));
+    if (!snap.exists()) {
+      await set(ref(db, "/"), DEFAULT_STATE);
+    }
+
+    // Realtime listener op alles
+    onValue(ref(db, "/"), (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        liveData = {
+          agents:   data.agents   || {},
+          weapons:  data.weapons  || {},
+          missions: data.missions || {},
+        };
+      }
+      ui.dbReady = true;
+      setSyncStatus("connected", "GESYNCHRONISEERD");
+      render();
+    }, (err) => {
+      setSyncStatus("error", "VERBINDINGSFOUT");
+      console.error(err);
+    });
+
+  } catch (e) {
+    setSyncStatus("error", "FIREBASE FOUT");
+    console.error(e);
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  DATABASE ACTIES
+// ══════════════════════════════════════════════════
+
+async function dbSetAgentStatus(agentId, status) {
+  setSyncStatus("syncing", "OPSLAAN...");
+  await update(ref(db, `/agents/${agentId}`), { status });
+}
+
+async function dbAddAgent(name) {
+  const r = push(ref(db, "/agents"));
+  await set(r, { id: r.key, name, status: "off", penalties: {} });
+}
+
+async function dbRemoveAgent(agentId) {
+  await remove(ref(db, `/agents/${agentId}`));
+}
+
+async function dbAddPenalty(agentId, reason) {
+  const r = push(ref(db, `/agents/${agentId}/penalties`));
+  await set(r, { reason, date: today() });
+}
+
+async function dbRemovePenalty(agentId, penaltyKey) {
+  await remove(ref(db, `/agents/${agentId}/penalties/${penaltyKey}`));
+}
+
+async function dbAddWeapon(name, type) {
+  const r = push(ref(db, "/weapons"));
+  await set(r, { id: r.key, name, type, claimedBy: null });
+}
+
+async function dbDeleteWeapon(weaponId) {
+  await remove(ref(db, `/weapons/${weaponId}`));
+}
+
+async function dbClaimWeapon(weaponId, agentName) {
+  await update(ref(db, `/weapons/${weaponId}`), { claimedBy: agentName });
+}
+
+async function dbReturnWeapon(weaponId) {
+  await update(ref(db, `/weapons/${weaponId}`), { claimedBy: null });
+}
+
+async function dbAddMission(title, description) {
+  const r = push(ref(db, "/missions"));
+  await set(r, { id: r.key, title, description, status: "open", responses: {}, postedBy: "De Baas", date: today() });
+}
+
+async function dbDeleteMission(missionId) {
+  await remove(ref(db, `/missions/${missionId}`));
+}
+
+async function dbSetMissionStatus(missionId, status) {
+  await update(ref(db, `/missions/${missionId}`), { status });
+}
+
+async function dbAddResponse(missionId, agentName, text) {
+  const r = push(ref(db, `/missions/${missionId}/responses`));
+  await set(r, { agent: agentName, text, date: today() });
+}
+
+// ══════════════════════════════════════════════════
+//  RENDER
+// ══════════════════════════════════════════════════
+
+function render() {
+  const app = document.getElementById("app");
+
+  if (ui.configMissing) {
+    app.innerHTML = renderSetupScreen();
+    return;
+  }
+
+  if (!ui.dbReady) {
+    app.innerHTML = `
+      ${renderHeader(false)}
+      <div class="loading-screen">
+        <div class="loading-spinner"></div>
+        <div style="font-size:10px;letter-spacing:4px;color:#4a7a6a">VERBINDEN MET DATABASE...</div>
+      </div>`;
+    return;
+  }
+
+  if (!ui.accessGranted) {
+    app.innerHTML = renderAccessGate();
+    bind_accessGate();
+    return;
+  }
+  if (ui.pendingBossLogin) {
+    app.innerHTML = renderBossPasswordScreen();
+    bind_bossPassword();
+    return;
+  }
+  if (!ui.isBoss && !ui.currentAgentId) {
+    app.innerHTML = renderLoginScreen();
+    bind_loginScreen();
+    return;
+  }
+  app.innerHTML = renderMain();
+  bind_main();
+}
+
+function renderSetupScreen() {
+  return `
+    ${renderHeader(false)}
+    <div class="setup-screen">
+      <div class="access-icon" style="margin-top:40px">⬡</div>
+      <div class="access-label" style="margin-bottom:24px">██ FIREBASE INSTELLEN ██</div>
+      <div class="setup-box">
+        <div class="setup-title">▶ EENMALIGE SETUP VEREIST</div>
+        <div class="setup-sub">
+          Firebase zorgt dat alle agenten live updates zien.<br>
+          Het is gratis en duurt ~5 minuten.
+        </div>
+
+        <div class="setup-step">
+          <strong style="color:#00ff9d">STAP 1</strong> — Ga naar
+          <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a>
+          en maak een nieuw project aan (naam maakt niet uit).
+        </div>
+
+        <div class="setup-step">
+          <strong style="color:#00ff9d">STAP 2</strong> — In je project: klik op
+          <strong style="color:#c8d6e0">Build → Realtime Database</strong>
+          → "Create database" → kies Europa → start in <strong style="color:#c8d6e0">test mode</strong>.
+        </div>
+
+        <div class="setup-step">
+          <strong style="color:#00ff9d">STAP 3</strong> — Ga naar <strong style="color:#c8d6e0">Project settings</strong>
+          (tandwiel ⚙) → scroll naar beneden → klik <strong style="color:#c8d6e0">"Add app" (het &lt;/&gt; icoon)</strong>
+          → registreer de web app → kopieer het <code>firebaseConfig</code> object.
+        </div>
+
+        <div class="setup-step">
+          <strong style="color:#00ff9d">STAP 4</strong> — Open dit HTML-bestand in een teksteditor,
+          zoek de variabele <code>FIREBASE_CONFIG</code> bovenaan het script,
+          en vervang de <code>"JOUW_..."</code> waarden met jouw gekopieerde config.
+        </div>
+
+        <div class="setup-step">
+          <strong style="color:#00ff9d">STAP 5</strong> — Sla op en upload naar Netlify. Klaar! 🎯
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderHeader(showUser) {
+  const user = ui.isBoss ? "⬡ BAAS" : `▸ ${agentById(ui.currentAgentId)?.name || ""}`;
+  return `
+    <div class="header">
+      <div>
+        <div class="logo">A.C.M.E.</div>
+        <div class="subtitle">ADVANCED COVERT MISSION ENTERPRISE</div>
+      </div>
+      ${showUser ? `<div style="display:flex;align-items:center">
+        <span class="user-badge">${user}</span>
+        <button class="logout-btn" id="btn-logout">UITLOGGEN</button>
+      </div>` : ""}
+    </div>`;
+}
+
+function renderAccessGate() {
+  return `
+    ${renderHeader(false)}
+    <div class="login-center" style="margin-top:100px">
+      <div class="access-icon">⬡</div>
+      <div class="access-label">██ BEVEILIGDE TOEGANG ██</div>
+      <div class="login-box">
+        <div class="login-title">▶ TOEGANGSCODE VEREIST</div>
+        <div class="field-label">VOER TOEGANGSCODE IN</div>
+        <input type="password" id="inp-access" placeholder="••••••••••" />
+        <div class="error-msg" id="err-access"></div>
+        <button class="btn full" id="btn-access" style="margin-top:12px">TOEGANG VERLENEN</button>
+      </div>
+    </div>`;
+}
+
+function renderBossPasswordScreen() {
+  return `
+    ${renderHeader(false)}
+    <div class="login-center" style="margin-top:100px">
+      <div class="access-icon red">⬡</div>
+      <div class="access-label">██ BAAS VERIFICATIE ██</div>
+      <div class="login-box boss-box">
+        <div class="login-title red">▶ PERSOONLIJK WACHTWOORD</div>
+        <div class="field-label">VOER BAAS WACHTWOORD IN</div>
+        <input type="password" id="inp-boss-pw" placeholder="••••••••••" autofocus />
+        <div class="error-msg" id="err-boss-pw"></div>
+        <button class="btn red full" id="btn-boss-confirm" style="margin-top:12px">BEVESTIGEN</button>
+        <button class="btn grey full" id="btn-boss-cancel" style="margin-top:8px">ANNULEREN</button>
+      </div>
+    </div>`;
+}
+
+function renderLoginScreen() {
+  const options = agentsArray()
+    .filter(a => a.name !== "Baas")
+    .map(a => `<option value="${a.id}">${a.name}</option>`)
+    .join("");
+  return `
+    ${renderHeader(false)}
+    <div class="login-center">
+      <div style="text-align:center;margin-bottom:32px">
+        <div style="font-size:11px;letter-spacing:4px;color:#4a7a6a">██ AGENT IDENTIFICATIE ██</div>
+      </div>
+      <div class="login-box">
+        <div class="login-title">▶ SELECTEER AGENT / BAAS</div>
+        <div class="field-label">AGENT NAAM</div>
+        <select id="sel-agent">
+          <option value="">— Selecteer agent —</option>
+          <option value="__baas__">Baas</option>
+          ${options}
+        </select>
+        <button class="btn full" id="btn-login">TOEGANG VERLENEN</button>
+      </div>
+    </div>`;
+}
+
+function renderMain() {
+  const tabs = ["agents", "wapens", "missies"];
+  const tabLabels = { agents: "◈ AGENTEN", wapens: "⚔ WAPENARSENAAL", missies: "◉ MISSIE LOG" };
+  const tabsHtml = tabs.map(t =>
+    `<button class="tab-btn ${ui.activeTab === t ? "active" : ""}" data-tab="${t}">${tabLabels[t]}</button>`
+  ).join("");
+  return `
+    ${renderHeader(true)}
+    <div class="tabs">${tabsHtml}</div>
+    <div class="content-area">
+      <div id="tab-agents"  class="tab-content ${ui.activeTab === "agents"  ? "active" : ""}">${renderAgentsTab()}</div>
+      <div id="tab-wapens"  class="tab-content ${ui.activeTab === "wapens"  ? "active" : ""}">${renderWapensTab()}</div>
+      <div id="tab-missies" class="tab-content ${ui.activeTab === "missies" ? "active" : ""}">${renderMissiesTab()}</div>
+    </div>`;
+}
+
+function renderAgentsTab() {
+  const agents = agentsArray();
+  const active = agents.filter(a => a.status === "on").length;
+  let html = `<div class="stat-label">DIENSTSTATUS OVERZICHT — ${active}/${agents.length} ACTIEF</div>`;
+
+  if (ui.isBoss) {
+    html += `
+      <div class="section red" style="margin-bottom:20px">
+        <div class="section-title red">⊕ AGENT TOEVOEGEN</div>
+        <div class="flex-row">
+          <input id="inp-new-agent" placeholder="Naam nieuwe agent..." />
+          <button class="btn red" id="btn-add-agent">TOEVOEGEN</button>
+        </div>
+      </div>
+      <div class="section orange" style="margin-bottom:20px">
+        <div class="section-title orange">⚠ PENALTY GEVEN</div>
+        <div class="grid-2">
+          <div>
+            <div class="field-label">AGENT</div>
+            <select id="sel-penalty-agent">
+              <option value="">— Selecteer agent —</option>
+              ${agents.filter(a => a.name !== "Baas").map(a => `<option value="${a.id}">${a.name}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <div class="field-label">REDEN</div>
+            <input id="inp-penalty-reason" placeholder="Reden voor penalty..." />
+          </div>
+        </div>
+        <button class="btn orange" id="btn-give-penalty">PENALTY UITDELEN</button>
+      </div>`;
+  }
+
+  agents.filter(a => a.name !== "Baas").forEach(agent => {
+    const isMe     = ui.currentAgentId === agent.id;
+    const canToggle = ui.isBoss || isMe;
+    const penalties = penaltiesArray(agent);
+
+    const penaltiesHtml = penalties.map(p => `
+      <div class="penalty-item">
+        <span>⚠ ${p.date} — ${p.reason}</span>
+        ${ui.isBoss
+          ? `<button class="btn-remove-penalty" data-agent-id="${agent.id}" data-penalty-key="${p.key}" title="Penalty verwijderen">✕</button>`
+          : ""}
+      </div>`
+    ).join("");
+
+    html += `
+      <div class="agent-card ${agent.status}">
+        <div class="agent-info">
+          <div class="agent-name-row">
+            <span class="status-dot ${agent.status}"></span>
+            <span class="agent-name">${agent.name}</span>
+            <span class="agent-status">${agent.status === "on" ? "IN DIENST" : "UIT DIENST"}</span>
+          </div>
+          ${penaltiesHtml}
+        </div>
+        <div class="agent-actions">
+          ${canToggle ? `<button class="btn ${agent.status === "on" ? "red" : ""} btn-toggle-duty" data-id="${agent.id}">
+            ${agent.status === "on" ? "UIT DIENST" : "IN DIENST"}
+          </button>` : ""}
+          ${ui.isBoss ? `<button class="btn red small btn-remove-agent" data-id="${agent.id}" title="Agent verwijderen">✕</button>` : ""}
+        </div>
+      </div>`;
+  });
+  return html;
+}
+
+function renderWapensTab() {
+  const weapons = weaponsArray();
+  const free = weapons.filter(w => !w.claimedBy).length;
+  let html = `<div class="stat-label">WAPENARSENAAL — ${free} BESCHIKBAAR</div>`;
+
+  if (ui.isBoss) {
+    html += `
+      <div class="section red">
+        <div class="section-title red">⊕ WAPEN TOEVOEGEN</div>
+        <div class="grid-2">
+          <div>
+            <div class="field-label">NAAM</div>
+            <input id="inp-weapon-name" placeholder="bijv. AK-47" />
+          </div>
+          <div>
+            <div class="field-label">TYPE</div>
+            <input id="inp-weapon-type" placeholder="bijv. Rifle" />
+          </div>
+        </div>
+        <button class="btn red" id="btn-add-weapon">WAPEN TOEVOEGEN</button>
+      </div>`;
+  }
+
+  const currentAgentObj = agentById(ui.currentAgentId);
+  weapons.forEach(w => {
+    const canClaim  = !w.claimedBy && currentAgentObj;
+    const canReturn = w.claimedBy && (ui.isBoss || w.claimedBy === currentAgentObj?.name);
+    const showFree  = !w.claimedBy && !ui.isBoss;
+    html += `
+      <div class="weapon-card">
+        <div>
+          <div class="weapon-name">${w.name}</div>
+          <div class="weapon-type">TYPE: ${w.type}</div>
+          ${w.claimedBy ? `<div class="weapon-claimed">▸ GECLAIMED DOOR: ${w.claimedBy}</div>` : ""}
+        </div>
+        <div class="weapon-actions">
+          ${canClaim  ? `<button class="btn btn-claim-weapon" data-id="${w.id}">CLAIM</button>` : ""}
+          ${canReturn ? `<button class="btn red btn-return-weapon" data-id="${w.id}">RETOURNEER</button>` : ""}
+          ${showFree  ? `<span class="weapon-free">VRIJ</span>` : ""}
+          ${ui.isBoss ? `<button class="btn red small btn-delete-weapon" data-id="${w.id}" title="Verwijderen">✕</button>` : ""}
+        </div>
+      </div>`;
+  });
+  return html;
+}
+
+function renderMissiesTab() {
+  const missions = missionsArray();
+  const open = missions.filter(m => m.status === "open").length;
+  let html = `<div class="stat-label">MISSIE LOG — ${open} ACTIEF</div>`;
+
+  if (ui.isBoss) {
+    html += `
+      <div class="section red">
+        <div class="section-title red">⊕ NIEUWE MISSIE PLAATSEN</div>
+        <div class="field-label">MISSIE NAAM</div>
+        <input id="inp-mission-title" placeholder="bijv. Operatie Nachtschauw" />
+        <div class="field-label">BRIEFING</div>
+        <textarea id="inp-mission-desc" placeholder="Missie beschrijving..."></textarea>
+        <button class="btn red" id="btn-add-mission">MISSIE UITZENDEN</button>
+      </div>`;
+  }
+
+  const currentAgentObj = agentById(ui.currentAgentId);
+  missions.forEach(m => {
+    const responses = responsesArray(m);
+    const responsesHtml = responses.map(r => `
+      <div class="response-box">
+        <span class="response-agent">${r.agent}</span>
+        <span class="response-date"> · ${r.date}</span>
+        <div class="response-text">${r.text}</div>
+      </div>`).join("");
+
+    html += `
+      <div class="mission-card ${m.status}">
+        <div class="mission-header">
+          <div>
+            <div class="mission-title">${m.title}</div>
+            <div class="mission-meta">${m.date} • ${m.postedBy}</div>
+          </div>
+          <div class="mission-header-right">
+            <span class="mission-status-badge ${m.status}">${m.status.toUpperCase()}</span>
+            ${ui.isBoss ? `<button class="btn red small btn-delete-mission" data-id="${m.id}" title="Missie verwijderen">✕</button>` : ""}
+          </div>
+        </div>
+        <div class="mission-desc">${m.description}</div>
+        ${responses.length > 0 ? `
+          <div style="margin-bottom:12px">
+            <div class="responses-label">AGENT RESPONSES</div>
+            ${responsesHtml}
+          </div>` : ""}
+        ${currentAgentObj && m.status === "open" ? `
+          <div class="respond-row">
+            <input class="inp-respond" data-id="${m.id}" placeholder="Stuur een bericht..." />
+            <button class="btn btn-respond" data-id="${m.id}">VERZEND</button>
+          </div>` : ""}
+        ${ui.isBoss && m.status === "open" ? `
+          <div class="mission-action-row">
+            <button class="btn btn-mission-status" data-id="${m.id}" data-status="voltooid">✓ VOLTOOID</button>
+            <button class="btn red btn-mission-status" data-id="${m.id}" data-status="mislukt">✗ MISLUKT</button>
+          </div>` : ""}
+        ${currentAgentObj && m.status === "open" ? `
+          <div class="mission-action-row">
+            <button class="btn btn-mission-status" data-id="${m.id}" data-status="voltooid" style="font-size:10px">✓ MARKEER VOLTOOID</button>
+            <button class="btn red btn-mission-status" data-id="${m.id}" data-status="mislukt" style="font-size:10px">✗ MARKEER MISLUKT</button>
+          </div>` : ""}
+      </div>`;
+  });
+  return html;
+}
+
+// ══════════════════════════════════════════════════
+//  EVENT BINDINGS
+// ══════════════════════════════════════════════════
+
+function bind_accessGate() {
+  document.getElementById("btn-access").onclick = () => {
+    if (document.getElementById("inp-access").value === ACCESS_PASSWORD) {
+      ui.accessGranted = true; render();
+    } else {
+      document.getElementById("err-access").textContent = "Toegang geweigerd. Ongeldig wachtwoord.";
+    }
+  };
+  document.getElementById("inp-access").onkeydown = e => {
+    if (e.key === "Enter") document.getElementById("btn-access").click();
+  };
+}
+
+function bind_bossPassword() {
+  document.getElementById("btn-boss-confirm").onclick = () => {
+    if (document.getElementById("inp-boss-pw").value === BOSS_PERSONAL_PASSWORD) {
+      ui.pendingBossLogin = false; ui.isBoss = true; render();
+    } else {
+      document.getElementById("err-boss-pw").textContent = "Toegang geweigerd. Verkeerd wachtwoord.";
+    }
+  };
+  document.getElementById("inp-boss-pw").onkeydown = e => {
+    if (e.key === "Enter") document.getElementById("btn-boss-confirm").click();
+  };
+  document.getElementById("btn-boss-cancel").onclick = () => {
+    ui.pendingBossLogin = false; render();
+  };
+}
+
+function bind_loginScreen() {
+  document.getElementById("btn-login").onclick = () => {
+    const val = document.getElementById("sel-agent").value;
+    if (!val) return;
+    if (val === "__baas__") {
+      ui.pendingBossLogin = true; render();
+    } else {
+      ui.currentAgentId = val; render();
+    }
+  };
+}
+
+function bind_main() {
+  document.getElementById("btn-logout").onclick = () => {
+    ui.isBoss = false; ui.currentAgentId = null;
+    ui.accessGranted = false; ui.pendingBossLogin = false;
+    render();
+  };
+
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.onclick = () => { ui.activeTab = btn.dataset.tab; render(); };
+  });
+
+  if (ui.isBoss) {
+    document.getElementById("btn-add-agent")?.addEventListener("click", () => {
+      const name = document.getElementById("inp-new-agent").value.trim();
+      if (name) dbAddAgent(name);
+    });
+
+    document.getElementById("btn-give-penalty")?.addEventListener("click", () => {
+      const agentId = document.getElementById("sel-penalty-agent").value;
+      const reason  = document.getElementById("inp-penalty-reason").value.trim();
+      if (agentId && reason) dbAddPenalty(agentId, reason);
+    });
+
+    document.querySelectorAll(".btn-remove-penalty").forEach(btn => {
+      btn.onclick = () => dbRemovePenalty(btn.dataset.agentId, btn.dataset.penaltyKey);
+    });
+
+    document.getElementById("btn-add-weapon")?.addEventListener("click", () => {
+      const name = document.getElementById("inp-weapon-name").value.trim();
+      const type = document.getElementById("inp-weapon-type").value.trim();
+      if (name && type) dbAddWeapon(name, type);
+    });
+
+    document.getElementById("btn-add-mission")?.addEventListener("click", () => {
+      const title = document.getElementById("inp-mission-title").value.trim();
+      const desc  = document.getElementById("inp-mission-desc").value.trim();
+      if (title && desc) dbAddMission(title, desc);
+    });
+  }
+
+  document.querySelectorAll(".btn-toggle-duty").forEach(btn => {
+    btn.onclick = () => {
+      const agent = liveData.agents[btn.dataset.id];
+      if (agent) dbSetAgentStatus(btn.dataset.id, agent.status === "on" ? "off" : "on");
+    };
+  });
+
+  document.querySelectorAll(".btn-remove-agent").forEach(btn => {
+    btn.onclick = () => dbRemoveAgent(btn.dataset.id);
+  });
+
+  document.querySelectorAll(".btn-claim-weapon").forEach(btn => {
+    btn.onclick = () => {
+      const agent = agentById(ui.currentAgentId);
+      if (agent) dbClaimWeapon(btn.dataset.id, agent.name);
+    };
+  });
+
+  document.querySelectorAll(".btn-return-weapon").forEach(btn => {
+    btn.onclick = () => dbReturnWeapon(btn.dataset.id);
+  });
+
+  document.querySelectorAll(".btn-delete-weapon").forEach(btn => {
+    btn.onclick = () => dbDeleteWeapon(btn.dataset.id);
+  });
+
+  document.querySelectorAll(".btn-respond").forEach(btn => {
+    btn.onclick = () => {
+      const inp  = document.querySelector(`.inp-respond[data-id="${btn.dataset.id}"]`);
+      const text = inp?.value.trim();
+      const agent = agentById(ui.currentAgentId);
+      if (text && agent) { dbAddResponse(btn.dataset.id, agent.name, text); inp.value = ""; }
+    };
+  });
+
+  document.querySelectorAll(".inp-respond").forEach(inp => {
+    inp.onkeydown = e => {
+      if (e.key === "Enter") document.querySelector(`.btn-respond[data-id="${inp.dataset.id}"]`)?.click();
+    };
+  });
+
+  document.querySelectorAll(".btn-mission-status").forEach(btn => {
+    btn.onclick = () => dbSetMissionStatus(btn.dataset.id, btn.dataset.status);
+  });
+
+  document.querySelectorAll(".btn-delete-mission").forEach(btn => {
+    btn.onclick = () => dbDeleteMission(btn.dataset.id);
+  });
+}
+
+// ── Start ──
+render(); // toon laadscherm direct
+initFirebase();
+
+</script>
+</body>
+</html>
