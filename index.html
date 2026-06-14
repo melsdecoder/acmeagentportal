@@ -307,6 +307,77 @@ const ui = {
 let liveData = { agents: {}, weapons: {}, missions: {}, chat: {} };
 let db = null;
 
+const DRAFT_STORAGE_KEY = "acme-form-drafts";
+const DRAFT_SELECTOR = [
+  "#inp-new-agent",
+  "#sel-penalty-agent",
+  "#inp-penalty-reason",
+  "#inp-weapon-name",
+  "#inp-weapon-type",
+  "#inp-mission-title",
+  "#inp-mission-desc",
+  "#inp-chat",
+  ".inp-respond"
+].join(",");
+let formDrafts = loadFormDrafts();
+
+function draftKey(el) {
+  return el.dataset.id ? `${el.id || el.className}:${el.dataset.id}` : el.id;
+}
+
+function loadFormDrafts() {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveFormDrafts() {
+  try {
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(formDrafts));
+  } catch {
+    // Drafts are a convenience; the app keeps working if browser storage is unavailable.
+  }
+}
+
+function captureFormDrafts() {
+  document.querySelectorAll(DRAFT_SELECTOR).forEach(el => {
+    const key = draftKey(el);
+    if (!key) return;
+    if (el.value) formDrafts[key] = el.value;
+    else delete formDrafts[key];
+  });
+  saveFormDrafts();
+}
+
+function restoreFormDrafts() {
+  document.querySelectorAll(DRAFT_SELECTOR).forEach(el => {
+    const key = draftKey(el);
+    if (key && Object.prototype.hasOwnProperty.call(formDrafts, key)) {
+      el.value = formDrafts[key];
+    }
+  });
+}
+
+function bindFormDrafts() {
+  restoreFormDrafts();
+  document.querySelectorAll(DRAFT_SELECTOR).forEach(el => {
+    el.addEventListener("input", () => {
+      const key = draftKey(el);
+      if (!key) return;
+      if (el.value) formDrafts[key] = el.value;
+      else delete formDrafts[key];
+      saveFormDrafts();
+    });
+  });
+}
+
+function clearFormDraft(key) {
+  delete formDrafts[key];
+  saveFormDrafts();
+}
+
 function setSyncStatus(status, label) {
   const dot = document.getElementById("sync-dot");
   const lbl = document.getElementById("sync-label");
@@ -423,6 +494,7 @@ async function dbSendChatMessage(sender, text, isBoss) {
 // ── RENDER ──
 function render() {
   const app = document.getElementById("app");
+  captureFormDrafts();
   if (!ui.dbReady) {
     app.innerHTML = `
       ${renderHeader(false)}
@@ -437,6 +509,7 @@ function render() {
   if (!ui.isBoss && !ui.currentAgentId) { app.innerHTML = renderLoginScreen(); bind_loginScreen(); return; }
   app.innerHTML = renderMain();
   bind_main();
+  bindFormDrafts();
   // scroll chat naar beneden na render
   const cm = document.getElementById("chat-messages");
   if (cm) cm.scrollTop = cm.scrollHeight;
@@ -806,12 +879,16 @@ function bind_main() {
   if (ui.isBoss) {
     document.getElementById("btn-add-agent")?.addEventListener("click", () => {
       const name = document.getElementById("inp-new-agent").value.trim();
-      if (name) dbAddAgent(name);
+      if (name) { clearFormDraft("inp-new-agent"); dbAddAgent(name); }
     });
     document.getElementById("btn-give-penalty")?.addEventListener("click", () => {
       const agentId = document.getElementById("sel-penalty-agent").value;
       const reason  = document.getElementById("inp-penalty-reason").value.trim();
-      if (agentId && reason) dbAddPenalty(agentId, reason);
+      if (agentId && reason) {
+        clearFormDraft("sel-penalty-agent");
+        clearFormDraft("inp-penalty-reason");
+        dbAddPenalty(agentId, reason);
+      }
     });
     document.querySelectorAll(".btn-remove-penalty").forEach(btn => {
       btn.onclick = () => dbRemovePenalty(btn.dataset.agentId, btn.dataset.penaltyKey);
@@ -819,12 +896,20 @@ function bind_main() {
     document.getElementById("btn-add-weapon")?.addEventListener("click", () => {
       const name = document.getElementById("inp-weapon-name").value.trim();
       const type = document.getElementById("inp-weapon-type").value.trim();
-      if (name && type) dbAddWeapon(name, type);
+      if (name && type) {
+        clearFormDraft("inp-weapon-name");
+        clearFormDraft("inp-weapon-type");
+        dbAddWeapon(name, type);
+      }
     });
     document.getElementById("btn-add-mission")?.addEventListener("click", () => {
       const title = document.getElementById("inp-mission-title").value.trim();
       const desc  = document.getElementById("inp-mission-desc").value.trim();
-      if (title && desc) dbAddMission(title, desc);
+      if (title && desc) {
+        clearFormDraft("inp-mission-title");
+        clearFormDraft("inp-mission-desc");
+        dbAddMission(title, desc);
+      }
     });
   }
 
@@ -858,7 +943,11 @@ function bind_main() {
       const inp  = document.querySelector(`.inp-respond[data-id="${btn.dataset.id}"]`);
       const text = inp?.value.trim();
       const name = ui.isBoss ? "Baas" : agentById(ui.currentAgentId)?.name;
-      if (text && name) { dbAddResponse(btn.dataset.id, name, text); inp.value = ""; }
+      if (text && name) {
+        dbAddResponse(btn.dataset.id, name, text);
+        inp.value = "";
+        clearFormDraft(draftKey(inp));
+      }
     };
   });
   document.querySelectorAll(".inp-respond").forEach(inp => {
@@ -883,6 +972,7 @@ function bind_main() {
     if (!text) return;
     dbSendChatMessage(myDisplayName(), text, ui.isBoss);
     inp.value = "";
+    clearFormDraft("inp-chat");
   };
   document.getElementById("btn-send-chat")?.addEventListener("click", sendChat);
   document.getElementById("inp-chat")?.addEventListener("keydown", e => {
